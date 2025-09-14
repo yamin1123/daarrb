@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>منصة القدرات — تدريب واختبارات</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0B1220; --card:#071122; --text:#E6F2F1; --muted:#9FB3B2; --accent:#2DD4BF; --accent-dark:#06B6A4; --glass: rgba(10,15,20,0.5);
+}
+body {
+  font-family: 'IBM Plex Sans Arabic', sans-serif;
+  margin:0; background:var(--bg); color:var(--text); line-height:1.6;
+}
+header, footer {padding:12px; text-align:center;}
+header h1 {margin:0; font-size:24px;}
+header p {color:var(--muted); margin:4px 0 0;}
+.container {max-width:1100px; margin:0 auto; padding:12px;}
+.card {background:var(--card); padding:16px; border-radius:12px; margin-bottom:12px;}
+button {background:var(--accent); border:none; padding:8px 12px; border-radius:8px; cursor:pointer; color:white; font-weight:600;}
+input {padding:8px; border-radius:6px; border:none; margin-bottom:8px; width:100%; box-sizing:border-box;}
+.toggle {cursor:pointer; margin-bottom:12px;}
+.nav-item {padding:10px; cursor:pointer; border-radius:8px;}
+.nav-item.active {background:var(--accent); color:#071122;}
+.options {display:flex; flex-direction:column; gap:6px; margin-top:6px;}
+.option {padding:8px; border-radius:6px; border:1px solid var(--muted); cursor:pointer;}
+.option.selected {border-color:var(--accent); box-shadow:0 0 6px var(--accent);}
+.option.correct {border-color:green; background:rgba(16,185,129,0.2);}
+.option.wrong {border-color:red; background:rgba(239,68,68,0.2);}
+#training-area > div {margin-bottom:12px;}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+<h1>منصة القدرات — التدريب الرسمي</h1>
+<p>اختبارات محاكية، تدريب كمي ولفظي، وملفات تأسيسية بتصميم احترافي.</p>
+</header>
+
+<!-- تسجيل دخول / إنشاء حساب -->
+<div class="card" id="auth-area">
+<h2>تسجيل الدخول أو إنشاء حساب</h2>
+<input type="email" id="email" placeholder="البريد الإلكتروني">
+<input type="password" id="password" placeholder="كلمة المرور">
+<button id="signupBtn">إنشاء حساب</button>
+<button id="loginBtn">تسجيل دخول</button>
+</div>
+
+<!-- لوحة تحكم بعد تسجيل الدخول -->
+<div id="dashboard" style="display:none;">
+<div class="card"><h3>مرحبا <span id="userEmail"></span></h3><p>ابدأ التدريب أو الاختبارات من هنا.</p></div>
+
+<div class="card">
+<h3>اختبارات محاكية</h3>
+<ul id="mock-list"></ul>
+</div>
+
+<div class="card">
+<h3>التدريب الكمي واللفظي</h3>
+<div>
+<button data-track="quant">كمي</button>
+<button data-track="verb">لفظي</button>
+<button data-track="both">كليّاً</button>
+</div>
+<div id="training-area"></div>
+</div>
+
+<div class="card">
+<button id="logoutBtn">تسجيل خروج</button>
+</div>
+</div>
+
+<!-- منطقة الاختبارات / الأسئلة -->
+<div id="quiz-area" style="display:none;">
+<h2 id="quiz-title"></h2>
+<div id="quiz-content"></div>
+<button id="submitQuiz">تسليم الاختبار</button>
+<button id="endQuiz">إلغاء</button>
+<div id="quiz-result"></div>
+</div>
+
+<footer>
+منصة تدريب القدرات © <span id="year"></span>
+</footer>
+</div>
+
+<script type="module">
+// ---------- إعداد Firebase ----------
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.6.2/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.6.2/firebase-auth.js";
+import { getFirestore, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.6.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBAYf94M6T-mpCqiizA7libFTIlsS2b0EQ",
+  authDomain: "darb-756da.firebaseapp.com",
+  projectId: "darb-756da",
+  storageBucket: "darb-756da.firebasestorage.app",
+  messagingSenderId: "581645699172",
+  appId: "1:581645699172:web:a9c32b42a441cfbec07771",
+  measurementId: "G-Q7S4L5N76X"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// ---------- بيانات تجريبية ----------
+const MOCK_TESTS = [
+{ id:1, title:'محاكي كامل — 60 دقيقة' },
+{ id:2, title:'لفظي تركيز — 30 دقيقة' }
+];
+
+const QUANT_LESSONS = [
+{ id:'q1', title:'الجبر: المعادلات والمتباينات' },
+{ id:'q2', title:'الهندسة: الزوايا والأشكال' }
+];
+
+const VERB_LESSONS = [
+{ id:'v1', title:'المفردات' },
+{ id:'v2', title:'الفهم القرائي' }
+];
+
+const SAMPLE_QUESTIONS = [
+{ id:101, section:'quant', text:'إذا كانت x+3=8 فما قيمة x؟', choices:['3','5','-5','8'], correct:1 },
+{ id:102, section:'verb', text:"معنى كلمة 'استباقي'؟", choices:['متأخر','مسبق/مبادِر','محايد','غير معروف'], correct:1 },
+{ id:103, section:'quant', text:'7×8=?', choices:['54','56','58','49'], correct:1 }
+];
+
+// ---------- تسجيل حساب / تسجيل دخول ----------
+document.getElementById('signupBtn').addEventListener('click', async ()=>{
+  const email = document.getElementById('email').value;
+  const password = document.getElementById('password').value;
+  try{
+    const user = await createUserWithEmailAndPassword(auth,email,password);
+    alert('تم إنشاء الحساب!');
+    showDashboard(user.user.email);
+  }catch(e){alert(e.message);}
+});
+
+document.getElementById('loginBtn').addEventListener('click', async ()=>{
+  const email = document.getElementById('email').value;
+  const password = document.getElementById('password').value;
+  try{
+    const user = await signInWithEmailAndPassword(auth,email,password);
+    alert('تم تسجيل الدخول!');
+    showDashboard(user.user.email);
+  }catch(e){alert(e.message);}
+});
+
+document.getElementById('logoutBtn').addEventListener('click', async ()=>{
+  await signOut(auth);
+  document.getElementById('dashboard').style.display='none';
+  document.getElementById('auth-area').style.display='';
+});
+
+// ---------- عرض لوحة التحكم ----------
+function showDashboard(email){
+  document.getElementById('userEmail').textContent=email;
+  document.getElementById('auth-area').style.display='none';
+  document.getElementById('dashboard').style.display='';
+  // عرض الاختبارات
+  const ul = document.getElementById('mock-list');
+  ul.innerHTML='';
+  MOCK_TESTS.forEach(t=>{
+    const li=document.createElement('li');
+    li.textContent=t.title+' ';
+    const btn=document.createElement('button'); btn.textContent='ابدأ'; 
+    btn.onclick=()=>startMock(t.id);
+    li.appendChild(btn); ul.appendChild(li);
+  });
+}
+
+// ---------- التدريب ----------
+document.querySelectorAll('[data-track]').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    showTrack(b.getAttribute('data-track'));
+  });
+});
+
+function showTrack(track){
+  const area=document.getElementById('training-area'); area.innerHTML='';
+  if(track==='quant'||track==='both'){
+    const box=document.createElement('div'); box.innerHTML='<h4>دروس الكمي</h4>';
+    QUANT_LESSONS.forEach(l=>{
+      const div=document.createElement('div'); div.textContent=l.title;
+      const btn=document.createElement('button'); btn.textContent='ابدأ تدريب';
+      btn.onclick=()=>startLesson(l);
+      div.appendChild(btn); box.appendChild(div);
+    });
+    area.appendChild(box);
+  }
+  if(track==='verb'||track==='both'){
+    const box=document.createElement('div'); box.innerHTML='<h4>دروس اللفظي</h4>';
+    VERB_LESSONS.forEach(l=>{
+      const div=document.createElement('div'); div.textContent=l.title;
+      const btn=document.createElement('button'); btn.textContent='ابدأ تدريب';
+      btn.onclick=()=>startLesson(l);
+      div.appendChild(btn); box.appendChild(div);
+    });
+    area.appendChild(box);
+  }
+}
+
+// ---------- أسئلة تدريبية ----------
+function startLesson(lesson){
+  const area=document.getElementById('training-area');
+  area.innerHTML='<h4>'+lesson.title+'</h4>';
+  SAMPLE_QUESTIONS.filter(q=>q.section.includes(lesson.id.startsWith('q')?'quant':'verb')).forEach(q=>{
+    const div=document.createElement('div'); div.innerHTML='<p>'+q.text+'</p>';
+    q.choices.forEach((c,i)=>{
+      const btn=document.createElement('button'); btn.textContent=c;
+      btn.onclick=()=>alert(i===q.correct?'إجابة صحيحة ✅':'خطأ ❌');
+      div.appendChild(btn);
+    });
+    area.appendChild(div);
+  });
+}
+
+// ---------- اختبار محاكي ----------
+function startMock(id){
+  alert('سيتم فتح اختبار محاكي رقم '+id);
+  // هنا يمكن توسعة الاختبار الكامل وربطه بالـ Firestore
+}
+
+// ---------- سنة الفوتر ----------
+document.getElementById('year').textContent=new Date().getFullYear();
+</script>
+
+</body>
+</html>
